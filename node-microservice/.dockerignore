@@ -1,0 +1,16 @@
+node_modules
+npm-debug.log
+.git
+.gitignore
+.env
+.env.local
+.DS_Store
+*.md
+src/tests
+src/**/*.test.js
+jest.config.js
+.vscode
+.idea
+dist
+build
+logs
