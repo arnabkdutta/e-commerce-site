@@ -18,6 +18,10 @@ const baseRequest = {
 const allowedCardNetworks = ['MASTERCARD', 'VISA'];
 const allowedCardAuthMethods = ['PAN_ONLY', 'CRYPTOGRAM_3DS'];
 
+// Get configuration from environment variables
+const googlePayMerchantId = process.env.REACT_APP_GOOGLE_PAY_MERCHANT_ID || '12345678901234567890';
+const googlePayEnvironment = (process.env.REACT_APP_GOOGLE_PAY_ENVIRONMENT as 'TEST' | 'PRODUCTION') || 'TEST';
+
 export const baseCardPaymentMethod = {
   type: 'CARD',
   parameters: {
@@ -35,7 +39,7 @@ export const getGooglePaymentDataRequest = (amount: string) => ({
     currencyCode: 'USD',
   },
   merchantInfo: {
-    merchantId: '12345678901234567890', // Replace with your merchant ID
+    merchantId: googlePayMerchantId,
     merchantName: 'ShopHub E-commerce',
   },
 });
@@ -47,7 +51,7 @@ export const isGooglePayAvailable = async (): Promise<boolean> => {
 
   try {
     const paymentsClient = new window.google.payments.api.PaymentsClient({
-      environment: 'TEST', // Change to 'PRODUCTION' for live
+      environment: googlePayEnvironment,
     });
 
     const request = getGooglePaymentDataRequest('0.00');
@@ -71,7 +75,7 @@ export const createGooglePayButton = async (
 
   try {
     const paymentsClient = new window.google.payments.api.PaymentsClient({
-      environment: 'TEST',
+      environment: googlePayEnvironment,
     });
 
     const paymentDataRequest = getGooglePaymentDataRequest(amount);
