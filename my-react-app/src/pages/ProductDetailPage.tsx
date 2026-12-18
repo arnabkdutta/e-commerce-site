@@ -34,7 +34,7 @@ const ProductDetailPage: React.FC = () => {
   const fetchProduct = async () => {
     try {
       const response = await productService.getById(id!);
-      const productData = response.data?.data;
+      const productData = response.data?.data;      
       if (productData) {
         setProduct(productData);
         if (productData.images?.length > 0) {

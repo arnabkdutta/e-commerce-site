@@ -39,7 +39,7 @@
   padding: 15px;
   display: flex;
   flex-direction: column;
-  height: calc(100% - 200px);
+  height: calc(100% - 382px);
 }
 
 .product-info h3 {

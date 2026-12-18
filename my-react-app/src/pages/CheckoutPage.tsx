@@ -1,8 +1,9 @@
-import React, { useState } from 'react';
+import React, { useState, useRef, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useCart } from '../contexts/CartContext';
 import { useAuth } from '../contexts/AuthContext';
 import { orderService } from '../services/api';
+import { createGooglePayButton, isGooglePayAvailable } from '../utils/googlePayUtil';
 import '../styles/CheckoutPage.css';
 
 const CheckoutPage: React.FC = () => {
@@ -11,6 +12,9 @@ const CheckoutPage: React.FC = () => {
   const { user, isAuthenticated } = useAuth();
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
+  const [googlePayAvailable, setGooglePayAvailable] = useState(false);
+  const googlePayButtonRef = useRef<HTMLDivElement>(null);
+  const [googlePayToken, setGooglePayToken] = useState<string | null>(null);
   const [formData, setFormData] = useState({
     firstName: user?.firstName || '',
     lastName: user?.lastName || '',
@@ -22,6 +26,45 @@ const CheckoutPage: React.FC = () => {
     zipCode: '',
     paymentMethod: 'credit_card',
   });
+
+  useEffect(() => {
+    checkGooglePayAvailability();
+  }, []);
+
+  useEffect(() => {
+    if (formData.paymentMethod === 'google_pay' && googlePayAvailable && googlePayButtonRef.current) {
+      initializeGooglePayButton();
+    }
+  }, [formData.paymentMethod, googlePayAvailable]);
+
+  const checkGooglePayAvailability = async () => {
+    const available = await isGooglePayAvailable();
+    setGooglePayAvailable(available);
+  };
+
+  const initializeGooglePayButton = async () => {
+    if (!googlePayButtonRef.current) return;
+
+    const finalAmount = (total * 1.1).toFixed(2);
+    try {
+      const button = await createGooglePayButton(
+        finalAmount,
+        (token) => {
+          setGooglePayToken(token);
+        },
+        (errorMsg) => {
+          setError(errorMsg);
+        }
+      );
+
+      if (button && googlePayButtonRef.current) {
+        googlePayButtonRef.current.innerHTML = '';
+        googlePayButtonRef.current.appendChild(button);
+      }
+    } catch (err) {
+      setError('Failed to initialize Google Pay');
+    }
+  };
 
   if (items.length === 0) {
     return (
@@ -49,6 +92,12 @@ const CheckoutPage: React.FC = () => {
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+
+    if (formData.paymentMethod === 'google_pay' && !googlePayToken) {
+      setError('Please complete Google Pay payment');
+      return;
+    }
+
     setLoading(true);
     setError('');
 
@@ -67,6 +116,7 @@ const CheckoutPage: React.FC = () => {
           zipCode: formData.zipCode,
         },
         paymentMethod: formData.paymentMethod,
+        ...(formData.paymentMethod === 'google_pay' && { paymentToken: googlePayToken }),
       };
 
       const response = await orderService.create(orderData);
@@ -173,7 +223,14 @@ const CheckoutPage: React.FC = () => {
               <option value="credit_card">Credit Card</option>
               <option value="debit_card">Debit Card</option>
               <option value="paypal">PayPal</option>
+              {googlePayAvailable && <option value="google_pay">Google Pay</option>}
             </select>
+
+            {formData.paymentMethod === 'google_pay' && (
+              <div className="google-pay-container">
+                <div ref={googlePayButtonRef} className="google-pay-button"></div>
+              </div>
+            )}
 
             {error && <p className="error">{error}</p>}
 
