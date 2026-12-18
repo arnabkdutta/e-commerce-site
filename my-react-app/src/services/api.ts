@@ -74,6 +74,19 @@ export const orderService = {
     api.patch(`/orders/${id}/status`, { status }),
   cancel: (id: string) => api.delete(`/orders/${id}/cancel`),
   getStats: () => api.get('/orders/stats'),
+  // Payment methods
+  processPayment: (data: any) =>
+    api.post(`/orders/${data.orderId}/payment/process`, {
+      paymentMethod: data.paymentMethod,
+      paymentToken: data.paymentToken,
+    }),
+  getPaymentStatus: (orderId: string) =>
+    api.get(`/orders/${orderId}/payment/status`),
+  retryPayment: (orderId: string, data: any) =>
+    api.post(`/orders/${orderId}/payment/retry`, {
+      paymentMethod: data.paymentMethod,
+      paymentToken: data.paymentToken,
+    }),
 };
 
 export default api;

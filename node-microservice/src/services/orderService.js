@@ -42,6 +42,8 @@ class OrderService {
       items: orderItems,
       shippingAddress,
       paymentMethod,
+      paymentStatus: 'pending',
+      status: 'pending',
       pricing: {
         subtotal,
         tax,
@@ -51,11 +53,8 @@ class OrderService {
       },
     });
 
-    for (const item of orderItems) {
-      await Product.findByIdAndUpdate(item.productId, {
-        $inc: { 'inventory.quantity': -item.quantity },
-      });
-    }
+    // Inventory will be deducted AFTER payment is confirmed
+    // Don't deduct inventory here, only after successful payment in paymentController
 
     await order.save();
     return order;

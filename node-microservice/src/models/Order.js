@@ -83,7 +83,7 @@ const orderSchema = new mongoose.Schema(
     },
     paymentMethod: {
       type: String,
-      enum: ['credit_card', 'debit_card', 'paypal', 'bank_transfer'],
+      enum: ['credit_card', 'debit_card', 'paypal', 'google_pay', 'bank_transfer'],
       required: true,
     },
     paymentStatus: {
@@ -91,8 +91,16 @@ const orderSchema = new mongoose.Schema(
       enum: ['pending', 'completed', 'failed'],
       default: 'pending',
     },
+    paymentDetails: {
+      method: String,
+      transactionId: String,
+      processedAt: Date,
+      last4: String,
+    },
+    paymentError: String,
     notes: String,
     cancelledAt: Date,
+    confirmedAt: Date,
     deliveredAt: Date,
   },
   {

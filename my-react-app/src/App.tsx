@@ -12,6 +12,8 @@ import CartPage from './pages/CartPage';
 import CheckoutPage from './pages/CheckoutPage';
 import OrdersPage from './pages/OrdersPage';
 import OrderConfirmationPage from './pages/OrderConfirmationPage';
+import PaymentSuccessPage from './pages/PaymentSuccessPage';
+import PaymentFailedPage from './pages/PaymentFailedPage';
 import LoginPage from './pages/LoginPage';
 import RegisterPage from './pages/RegisterPage';
 import './App.css';
@@ -46,10 +48,26 @@ function App(): React.ReactElement {
                   }
                 />
                 <Route
-                  path="/order/:id"
+                  path="/order-confirmation/:id"
                   element={
                     <ProtectedRoute>
                       <OrderConfirmationPage />
+                    </ProtectedRoute>
+                  }
+                />
+                <Route
+                  path="/payment-success/:orderId"
+                  element={
+                    <ProtectedRoute>
+                      <PaymentSuccessPage />
+                    </ProtectedRoute>
+                  }
+                />
+                <Route
+                  path="/payment-failed/:orderId"
+                  element={
+                    <ProtectedRoute>
+                      <PaymentFailedPage />
                     </ProtectedRoute>
                   }
                 />

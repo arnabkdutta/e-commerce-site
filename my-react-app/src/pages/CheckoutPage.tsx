@@ -4,6 +4,7 @@ import { useCart } from '../contexts/CartContext';
 import { useAuth } from '../contexts/AuthContext';
 import { orderService } from '../services/api';
 import { createGooglePayButton, isGooglePayAvailable } from '../utils/googlePayUtil';
+import { createPayPalButton, isPayPalAvailable, renderPayPalButton } from '../utils/paypalUtil';
 import '../styles/CheckoutPage.css';
 
 const CheckoutPage: React.FC = () => {
@@ -13,8 +14,12 @@ const CheckoutPage: React.FC = () => {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
   const [googlePayAvailable, setGooglePayAvailable] = useState(false);
+  const [paypalAvailable, setPaypalAvailable] = useState(false);
   const googlePayButtonRef = useRef<HTMLDivElement>(null);
+  const paypalButtonRef = useRef<HTMLDivElement>(null);
   const [googlePayToken, setGooglePayToken] = useState<string | null>(null);
+  const [paypalToken, setPaypalToken] = useState<string | null>(null);
+  const [paypalButtonInitialized, setPaypalButtonInitialized] = useState(false);
   const [formData, setFormData] = useState({
     firstName: user?.firstName || '',
     lastName: user?.lastName || '',
@@ -29,6 +34,7 @@ const CheckoutPage: React.FC = () => {
 
   useEffect(() => {
     checkGooglePayAvailability();
+    checkPayPalAvailability();
   }, []);
 
   useEffect(() => {
@@ -37,9 +43,20 @@ const CheckoutPage: React.FC = () => {
     }
   }, [formData.paymentMethod, googlePayAvailable]);
 
+  useEffect(() => {
+    if (formData.paymentMethod === 'paypal' && paypalAvailable && paypalButtonRef.current) {
+      initializePayPalButton();
+    }
+  }, [formData.paymentMethod, paypalAvailable]);
+
   const checkGooglePayAvailability = async () => {
     const available = await isGooglePayAvailable();
     setGooglePayAvailable(available);
+  };
+
+  const checkPayPalAvailability = () => {
+    const available = isPayPalAvailable();
+    setPaypalAvailable(available);
   };
 
   const initializeGooglePayButton = async () => {
@@ -63,6 +80,33 @@ const CheckoutPage: React.FC = () => {
       }
     } catch (err) {
       setError('Failed to initialize Google Pay');
+    }
+  };
+
+  const initializePayPalButton = () => {
+    if (!paypalButtonRef.current) return;
+
+    const finalAmount = (total * 1.1).toFixed(2);
+    try {
+      const button = createPayPalButton(
+        finalAmount,
+        (token, details) => {
+          setPaypalToken(token);
+        },
+        (errorMsg) => {
+          setError(errorMsg);
+        }
+      );
+
+      if (button && paypalButtonRef.current) {
+        paypalButtonRef.current.innerHTML = '';
+        const rendered = renderPayPalButton('paypal-button-container', button);
+        if (rendered) {
+          setPaypalButtonInitialized(true);
+        }
+      }
+    } catch (err) {
+      setError('Failed to initialize PayPal');
     }
   };
 
@@ -98,10 +142,16 @@ const CheckoutPage: React.FC = () => {
       return;
     }
 
+    if (formData.paymentMethod === 'paypal' && !paypalToken) {
+      setError('Please complete PayPal payment');
+      return;
+    }
+
     setLoading(true);
     setError('');
 
     try {
+      // Step 1: Create order (order will be in pending payment status)
       const orderItems = items.map((item) => ({
         productId: item.productId,
         quantity: item.quantity,
@@ -117,19 +167,40 @@ const CheckoutPage: React.FC = () => {
         },
         paymentMethod: formData.paymentMethod,
         ...(formData.paymentMethod === 'google_pay' && { paymentToken: googlePayToken }),
+        ...(formData.paymentMethod === 'paypal' && { paymentToken: paypalToken }),
       };
 
-      const response = await orderService.create(orderData);
-      clearCart();
-      const orderId = response.data?.data?._id;
-      if (orderId) {
-        navigate(`/order-confirmation/${orderId}`);
-      } else {
+      const orderResponse = await orderService.create(orderData);
+      const orderId = orderResponse.data?.data?._id;
+
+      if (!orderId) {
         setError('Failed to retrieve order ID');
+        setLoading(false);
+        return;
+      }
+
+      // Step 2: Process payment
+      const paymentData = {
+        orderId,
+        paymentMethod: formData.paymentMethod,
+        ...(googlePayToken && { paymentToken: googlePayToken }),
+      };
+
+      const paymentResponse = await orderService.processPayment(paymentData);
+
+      // Step 3: Check payment status
+      if (paymentResponse.data?.data?.paymentStatus === 'completed') {
+        // Payment successful - inventory will be deducted by backend
+        clearCart();
+        navigate(`/payment-success/${orderId}`);
+      } else {
+        // Payment failed - show error but keep order for retry
+        setError(paymentResponse.data?.message || 'Payment failed. Please try again.');
+        navigate(`/payment-failed/${orderId}`);
       }
     } catch (err: any) {
-      setError(err.response?.data?.message || 'Failed to place order');
-    } finally {
+      const errorMsg = err.response?.data?.message || 'An error occurred. Please try again.';
+      setError(errorMsg);
       setLoading(false);
     }
   };
@@ -222,13 +293,19 @@ const CheckoutPage: React.FC = () => {
             <select name="paymentMethod" value={formData.paymentMethod} onChange={handleChange}>
               <option value="credit_card">Credit Card</option>
               <option value="debit_card">Debit Card</option>
-              <option value="paypal">PayPal</option>
+              {paypalAvailable && <option value="paypal">PayPal</option>}
               {googlePayAvailable && <option value="google_pay">Google Pay</option>}
             </select>
 
             {formData.paymentMethod === 'google_pay' && (
               <div className="google-pay-container">
                 <div ref={googlePayButtonRef} className="google-pay-button"></div>
+              </div>
+            )}
+
+            {formData.paymentMethod === 'paypal' && (
+              <div className="paypal-container">
+                <div ref={paypalButtonRef} id="paypal-button-container" className="paypal-button"></div>
               </div>
             )}
 
