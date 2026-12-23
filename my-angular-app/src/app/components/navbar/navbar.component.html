@@ -1,0 +1,22 @@
+<nav class="navbar">
+  <div class="container">
+    <div class="logo">
+      <a routerLink="/">E-Commerce</a>
+    </div>
+    <ul class="nav-links">
+      <li><a routerLink="/products">Products</a></li>
+      <li><a routerLink="/cart">Cart ({{ cartItemCount }})</a></li>
+      <ng-container *ngIf="isLoggedIn">
+        <li><a routerLink="/orders">Orders</a></li>
+        <li>
+          <span>{{ currentUser?.name }}</span>
+          <button (click)="logout()">Logout</button>
+        </li>
+      </ng-container>
+      <ng-container *ngIf="!isLoggedIn">
+        <li><a routerLink="/login">Login</a></li>
+        <li><a routerLink="/register">Register</a></li>
+      </ng-container>
+    </ul>
+  </div>
+</nav>

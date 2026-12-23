@@ -1,0 +1,39 @@
+<div class="order-confirmation" *ngIf="!loading && order">
+  <div class="confirmation-container">
+    <div class="success-icon">✓</div>
+    <h1>Order Confirmed!</h1>
+    <p class="order-id">Order ID: #{{ order.id }}</p>
+
+    <div class="order-info">
+      <div class="info-section">
+        <h3>Order Details</h3>
+        <p><strong>Date:</strong> {{ order.date | date: 'MMM d, y, h:mm a' }}</p>
+        <p><strong>Status:</strong> {{ order.status }}</p>
+        <p><strong>Total:</strong> ${{ order.total.toFixed(2) }}</p>
+      </div>
+
+      <div class="info-section">
+        <h3>Items Ordered</h3>
+        <div *ngFor="let item of order.items" class="item">
+          <span>{{ item.name }} x {{ item.quantity }}</span>
+          <span>${{ (item.price * item.quantity).toFixed(2) }}</span>
+        </div>
+      </div>
+
+      <div class="info-section">
+        <h3>Shipping Address</h3>
+        <p>{{ order.shippingInfo?.fullName }}</p>
+        <p>{{ order.shippingInfo?.address }}</p>
+        <p>{{ order.shippingInfo?.city }}, {{ order.shippingInfo?.postalCode }}</p>
+      </div>
+    </div>
+
+    <div class="actions">
+      <a routerLink="/products" class="btn-primary">Continue Shopping</a>
+      <a routerLink="/orders" class="btn-secondary">View All Orders</a>
+    </div>
+  </div>
+</div>
+
+<div *ngIf="loading" class="loading">Loading order details...</div>
+<div *ngIf="error" class="error">{{ error }}</div>
