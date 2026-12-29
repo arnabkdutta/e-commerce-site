@@ -18,9 +18,13 @@ const baseRequest = {
 const allowedCardNetworks = ['MASTERCARD', 'VISA'];
 const allowedCardAuthMethods = ['PAN_ONLY', 'CRYPTOGRAM_3DS'];
 
-// Get configuration from environment variables
-const googlePayMerchantId = process.env.REACT_APP_GOOGLE_PAY_MERCHANT_ID || '12345678901234567890';
+// Google Pay uses a non-chargeable example gateway in TEST mode. Production
+// settings must come from the payment processor and Google Pay & Wallet Console.
 const googlePayEnvironment = (process.env.REACT_APP_GOOGLE_PAY_ENVIRONMENT as 'TEST' | 'PRODUCTION') || 'TEST';
+const googlePayMerchantId = process.env.REACT_APP_GOOGLE_PAY_MERCHANT_ID;
+const googlePayGateway = process.env.REACT_APP_GOOGLE_PAY_GATEWAY || 'example';
+const googlePayGatewayMerchantId =
+  process.env.REACT_APP_GOOGLE_PAY_GATEWAY_MERCHANT_ID || 'exampleGatewayMerchantId';
 
 export const baseCardPaymentMethod = {
   type: 'CARD',
@@ -28,21 +32,37 @@ export const baseCardPaymentMethod = {
     allowedAuthMethods: allowedCardAuthMethods,
     allowedCardNetworks: allowedCardNetworks,
   },
+  tokenizationSpecification: {
+    type: 'PAYMENT_GATEWAY',
+    parameters: {
+      gateway: googlePayGateway,
+      gatewayMerchantId: googlePayGatewayMerchantId,
+    },
+  },
 };
 
-export const getGooglePaymentDataRequest = (amount: string) => ({
-  ...baseRequest,
-  allowedPaymentMethods: [baseCardPaymentMethod],
-  transactionInfo: {
-    totalPriceStatus: 'FINAL',
-    totalPrice: amount,
-    currencyCode: 'USD',
-  },
-  merchantInfo: {
-    merchantId: googlePayMerchantId,
-    merchantName: 'ShopHub E-commerce',
-  },
-});
+export const getGooglePaymentDataRequest = (amount: string) => {
+  if (
+    googlePayEnvironment === 'PRODUCTION' &&
+    (!googlePayMerchantId || !googlePayGatewayMerchantId || googlePayGateway === 'example' || googlePayGatewayMerchantId === 'exampleGatewayMerchantId')
+  ) {
+    throw new Error('Production Google Pay requires an approved merchant ID and payment processor gateway settings.');
+  }
+
+  return {
+    ...baseRequest,
+    allowedPaymentMethods: [baseCardPaymentMethod],
+    transactionInfo: {
+      totalPriceStatus: 'FINAL',
+      totalPrice: amount,
+      currencyCode: 'USD',
+    },
+    merchantInfo: {
+      ...(googlePayMerchantId ? { merchantId: googlePayMerchantId } : {}),
+      merchantName: 'ShopHub E-commerce',
+    },
+  };
+};
 
 export const isGooglePayAvailable = async (): Promise<boolean> => {
   if (!window.google?.payments?.api) {
@@ -100,11 +120,11 @@ const handlePaymentClick = async (
   try {
     const paymentData = await paymentsClient.loadPaymentData(paymentDataRequest);
 
-    if (paymentData.paymentMethodData?.type === 'CARD') {
-      const paymentToken = btoa(JSON.stringify(paymentData));
+    const paymentToken = paymentData.paymentMethodData?.tokenizationData?.token;
+    if (paymentData.paymentMethodData?.type === 'CARD' && paymentToken) {
       onSuccess(paymentToken);
     } else {
-      onError('Invalid payment method');
+      onError('Google Pay did not return a payment token. Check the gateway configuration.');
     }
   } catch (err: any) {
     if (err.statusCode === 'CANCELED') {

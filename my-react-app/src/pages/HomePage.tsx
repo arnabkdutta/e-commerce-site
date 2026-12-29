@@ -25,7 +25,7 @@ const HomePage: React.FC = () => {
   const fetchProducts = async () => {
     try {
       const response = await productService.getAll({ limit: 6 });
-      setProducts(response.data?.data?.products || []);
+      setProducts(response.data?.data || []);
     } catch (err: any) {
       setError(err.response?.data?.message || 'Failed to fetch products');
     } finally {

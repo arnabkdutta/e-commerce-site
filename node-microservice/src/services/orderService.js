@@ -5,6 +5,8 @@ const { NotFoundError, ValidationError } = require('../middleware/errorHandler')
 class OrderService {
   async createOrder(userId, orderData) {
     const { items, shippingAddress, paymentMethod } = orderData;
+    console.log('orderData', orderData);
+    
 
     const orderItems = [];
     let subtotal = 0;

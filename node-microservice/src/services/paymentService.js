@@ -46,6 +46,10 @@ class PaymentService {
   }
 
   async validatePayment(method, token, amount) {
+    if (method === 'google_pay' && !token) {
+      throw new ValidationError('Google Pay payment token is required');
+    }
+
     // Simulate different payment gateway responses
     const simulatedMethods = {
       credit_card: () => this.simulateCreditCardPayment(token, amount),

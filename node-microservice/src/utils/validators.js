@@ -83,11 +83,11 @@ const schemas = {
       zipCode: joi.string().required().trim(),
       country: joi.string().required().trim(),
       phone: joi.string().required().trim(),
-    }),
+    }).required(),
     paymentMethod: joi
       .string()
       .required()
-      .valid('credit_card', 'debit_card', 'paypal', 'bank_transfer'),
+      .valid('credit_card', 'debit_card', 'paypal', 'google_pay', 'bank_transfer'),
   }),
 
   updateOrderStatus: joi.object({

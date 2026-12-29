@@ -27,6 +27,7 @@ const orderSchema = new mongoose.Schema(
   {
     orderNumber: {
       type: String,
+      default: () => `ORD-${Date.now()}-${Math.random().toString(36).slice(2, 11)}`,
       unique: true,
       required: true,
       index: true,
@@ -112,13 +113,6 @@ orderSchema.index({ userId: 1, createdAt: -1 });
 orderSchema.index({ status: 1 });
 orderSchema.index({ createdAt: -1 });
 orderSchema.index({ orderNumber: 1 });
-
-orderSchema.pre('save', function (next) {
-  if (!this.orderNumber) {
-    this.orderNumber = `ORD-${Date.now()}-${Math.random().toString(36).substr(2, 9)}`;
-  }
-  next();
-});
 
 orderSchema.methods.calculateTotal = function () {
   const subtotal = this.items.reduce((sum, item) => sum + item.subtotal, 0);

@@ -17,7 +17,6 @@ const CheckoutPage: React.FC = () => {
   const [paypalAvailable, setPaypalAvailable] = useState(false);
   const googlePayButtonRef = useRef<HTMLDivElement>(null);
   const paypalButtonRef = useRef<HTMLDivElement>(null);
-  const [googlePayToken, setGooglePayToken] = useState<string | null>(null);
   const [paypalToken, setPaypalToken] = useState<string | null>(null);
   const [paypalButtonInitialized, setPaypalButtonInitialized] = useState(false);
   const [formData, setFormData] = useState({
@@ -31,6 +30,10 @@ const CheckoutPage: React.FC = () => {
     zipCode: '',
     paymentMethod: 'credit_card',
   });
+  // The Google Pay button is created once and its callback can outlive the
+  // render that created it. Keep the latest checkout fields available there.
+  const formDataRef = useRef(formData);
+  formDataRef.current = formData;
 
   useEffect(() => {
     checkGooglePayAvailability();
@@ -62,12 +65,12 @@ const CheckoutPage: React.FC = () => {
   const initializeGooglePayButton = async () => {
     if (!googlePayButtonRef.current) return;
 
-    const finalAmount = (total * 1.1).toFixed(2);
+    const finalAmount = (total * 1.1 + (total > 100 ? 0 : 10)).toFixed(2);
     try {
       const button = await createGooglePayButton(
         finalAmount,
         (token) => {
-          setGooglePayToken(token);
+          void submitOrderAndPayment('google_pay', token);
         },
         (errorMsg) => {
           setError(errorMsg);
@@ -86,7 +89,7 @@ const CheckoutPage: React.FC = () => {
   const initializePayPalButton = () => {
     if (!paypalButtonRef.current) return;
 
-    const finalAmount = (total * 1.1).toFixed(2);
+    const finalAmount = (total * 1.1 + (total > 100 ? 0 : 10)).toFixed(2);
     try {
       const button = createPayPalButton(
         finalAmount,
@@ -107,6 +110,62 @@ const CheckoutPage: React.FC = () => {
       }
     } catch (err) {
       setError('Failed to initialize PayPal');
+    }
+  };
+
+  const submitOrderAndPayment = async (paymentMethod: string, paymentToken?: string) => {
+    setLoading(true);
+    setError('');
+
+    try {
+      const checkoutData = formDataRef.current;
+      const requiredShippingFields = [
+        checkoutData.firstName,
+        checkoutData.lastName,
+        checkoutData.phone,
+        checkoutData.address,
+        checkoutData.city,
+        checkoutData.state,
+        checkoutData.zipCode,
+      ];
+      if (requiredShippingFields.some((value) => !value.trim())) {
+        throw new Error('Please complete all shipping information before placing your order.');
+      }
+
+      const orderResponse = await orderService.create({
+        items: items.map((item) => ({
+          productId: item.productId,
+          quantity: item.quantity,
+        })),
+        shippingAddress: {
+          fullName: `${checkoutData.firstName} ${checkoutData.lastName}`.trim(),
+          street: checkoutData.address.trim(),
+          city: checkoutData.city.trim(),
+          state: checkoutData.state.trim(),
+          zipCode: checkoutData.zipCode.trim(),
+          country: 'USA',
+          phone: checkoutData.phone.trim(),
+        },
+        paymentMethod,
+      });
+      const orderId = orderResponse.data?.data?._id;
+      if (!orderId) throw new Error('Failed to retrieve order ID');
+
+      const paymentResponse = await orderService.processPayment({
+        orderId,
+        paymentMethod,
+        paymentToken,
+      });
+
+      if (paymentResponse.data?.data?.paymentStatus === 'completed') {
+        clearCart();
+        navigate(`/order-confirmation/${orderId}`);
+      } else {
+        navigate(`/payment-failed/${orderId}`);
+      }
+    } catch (err: any) {
+      setError(err.response?.data?.message || err.message || 'An error occurred. Please try again.');
+      setLoading(false);
     }
   };
 
@@ -137,11 +196,6 @@ const CheckoutPage: React.FC = () => {
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
 
-    if (formData.paymentMethod === 'google_pay' && !googlePayToken) {
-      setError('Please complete Google Pay payment');
-      return;
-    }
-
     if (formData.paymentMethod === 'paypal' && !paypalToken) {
       setError('Please complete PayPal payment');
       return;
@@ -150,63 +204,12 @@ const CheckoutPage: React.FC = () => {
     setLoading(true);
     setError('');
 
-    try {
-      // Step 1: Create order (order will be in pending payment status)
-      const orderItems = items.map((item) => ({
-        productId: item.productId,
-        quantity: item.quantity,
-      }));
-
-      const orderData = {
-        items: orderItems,
-        shippingAddress: {
-          street: formData.address,
-          city: formData.city,
-          state: formData.state,
-          zipCode: formData.zipCode,
-        },
-        paymentMethod: formData.paymentMethod,
-        ...(formData.paymentMethod === 'google_pay' && { paymentToken: googlePayToken }),
-        ...(formData.paymentMethod === 'paypal' && { paymentToken: paypalToken }),
-      };
-
-      const orderResponse = await orderService.create(orderData);
-      const orderId = orderResponse.data?.data?._id;
-
-      if (!orderId) {
-        setError('Failed to retrieve order ID');
-        setLoading(false);
-        return;
-      }
-
-      // Step 2: Process payment
-      const paymentData = {
-        orderId,
-        paymentMethod: formData.paymentMethod,
-        ...(googlePayToken && { paymentToken: googlePayToken }),
-      };
-
-      const paymentResponse = await orderService.processPayment(paymentData);
-
-      // Step 3: Check payment status
-      if (paymentResponse.data?.data?.paymentStatus === 'completed') {
-        // Payment successful - inventory will be deducted by backend
-        clearCart();
-        navigate(`/payment-success/${orderId}`);
-      } else {
-        // Payment failed - show error but keep order for retry
-        setError(paymentResponse.data?.message || 'Payment failed. Please try again.');
-        navigate(`/payment-failed/${orderId}`);
-      }
-    } catch (err: any) {
-      const errorMsg = err.response?.data?.message || 'An error occurred. Please try again.';
-      setError(errorMsg);
-      setLoading(false);
-    }
+    await submitOrderAndPayment(formData.paymentMethod, paypalToken || undefined);
   };
 
   const tax = total * 0.1;
-  const finalTotal = total + tax;
+  const shipping = total > 100 ? 0 : 10;
+  const finalTotal = total + tax + shipping;
 
   return (
     <div className="checkout-page">
@@ -311,9 +314,11 @@ const CheckoutPage: React.FC = () => {
 
             {error && <p className="error">{error}</p>}
 
-            <button type="submit" className="place-order-btn" disabled={loading}>
-              {loading ? 'Placing Order...' : 'Place Order'}
-            </button>
+            {formData.paymentMethod !== 'google_pay' && (
+              <button type="submit" className="place-order-btn" disabled={loading}>
+                {loading ? 'Placing Order...' : 'Place Order'}
+              </button>
+            )}
           </form>
         </div>
 
@@ -340,6 +345,10 @@ const CheckoutPage: React.FC = () => {
           <div className="summary-row">
             <span>Tax (10%):</span>
             <span>${tax.toFixed(2)}</span>
+          </div>
+          <div className="summary-row">
+            <span>Shipping:</span>
+            <span>${shipping.toFixed(2)}</span>
           </div>
           <div className="summary-row total">
             <span>Total:</span>
