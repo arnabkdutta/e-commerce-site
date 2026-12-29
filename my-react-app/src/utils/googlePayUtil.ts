@@ -20,11 +20,11 @@ const allowedCardAuthMethods = ['PAN_ONLY', 'CRYPTOGRAM_3DS'];
 
 // Google Pay uses a non-chargeable example gateway in TEST mode. Production
 // settings must come from the payment processor and Google Pay & Wallet Console.
-const googlePayEnvironment = (process.env.REACT_APP_GOOGLE_PAY_ENVIRONMENT as 'TEST' | 'PRODUCTION') || 'TEST';
-const googlePayMerchantId = process.env.REACT_APP_GOOGLE_PAY_MERCHANT_ID;
-const googlePayGateway = process.env.REACT_APP_GOOGLE_PAY_GATEWAY || 'example';
+const googlePayEnvironment = (import.meta.env.VITE_GOOGLE_PAY_ENVIRONMENT as 'TEST' | 'PRODUCTION') || 'TEST';
+const googlePayMerchantId = import.meta.env.VITE_GOOGLE_PAY_MERCHANT_ID;
+const googlePayGateway = import.meta.env.VITE_GOOGLE_PAY_GATEWAY || 'example';
 const googlePayGatewayMerchantId =
-  process.env.REACT_APP_GOOGLE_PAY_GATEWAY_MERCHANT_ID || 'exampleGatewayMerchantId';
+  import.meta.env.VITE_GOOGLE_PAY_GATEWAY_MERCHANT_ID || 'exampleGatewayMerchantId';
 
 export const baseCardPaymentMethod = {
   type: 'CARD',

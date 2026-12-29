@@ -26,7 +26,7 @@ Complete React frontend for the Node.js microservice e-commerce platform.
 
 ## 📋 Prerequisites
 
-- Node.js (v14 or higher)
+- Node.js 20.19+ or 22.12+
 - npm or yarn
 - Running microservice (port 5000)
 
@@ -50,7 +50,7 @@ This will install:
 Create `.env.local` file:
 
 ```env
-REACT_APP_API_URL=http://localhost:5000/api
+VITE_API_URL=http://localhost:5000/api
 ```
 
 Or use the default (automatically uses http://localhost:5000/api)
@@ -60,10 +60,10 @@ Or use the default (automatically uses http://localhost:5000/api)
 ### Development Mode
 
 ```bash
-npm start
+npm run dev
 ```
 
-The app will open at `http://localhost:3000`
+The app will open at `http://localhost:5173`
 
 ### Production Build
 
@@ -71,7 +71,7 @@ The app will open at `http://localhost:3000`
 npm run build
 ```
 
-Creates optimized production build in `build/` folder
+Creates optimized production build in `dist/` folder
 
 ## 🏗️ Project Structure
 
@@ -250,16 +250,16 @@ npm run build
 1. **Netlify**
    - Connect GitHub repo
    - Set build command: `npm run build`
-   - Set publish folder: `build`
+   - Set publish folder: `dist`
 
 2. **Vercel**
    - Import project
    - Vercel auto-detects React settings
-   - Set `REACT_APP_API_URL` in environment
+   - Set `VITE_API_URL` in environment
 
 3. **Traditional Server**
    - Run `npm run build`
-   - Serve `build/` folder with web server
+   - Serve `dist/` folder with web server
    - Configure API proxy in production
 
 ## 📚 Key Libraries
