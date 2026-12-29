@@ -4,7 +4,8 @@ const { asyncHandler } = require('../middleware/errorHandler');
 
 class PaymentController {
   processPayment = asyncHandler(async (req, res) => {
-    const { orderId, paymentMethod, paymentToken } = req.body;
+    const { orderId } = req.params;
+    const { paymentMethod, paymentToken } = req.body;
 
     // Process the payment
     const order = await paymentService.processPayment(orderId, paymentMethod, paymentToken);

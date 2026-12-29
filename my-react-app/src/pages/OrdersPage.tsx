@@ -8,9 +8,13 @@ interface Order {
   _id: string;
   orderNumber: string;
   status: string;
-  total: number;
   createdAt: string;
-  items: Array<{ productName: string; quantity: number }>;
+  pricing: { total: number };
+  items: Array<{
+    subtotal: number;
+    productName: string;
+    quantity: number;
+  }>;
 }
 
 const OrdersPage: React.FC = () => {
@@ -31,7 +35,7 @@ const OrdersPage: React.FC = () => {
   const fetchOrders = async () => {
     try {
       const response = await orderService.getMyOrders({ limit: 50 });
-      setOrders(response.data?.data?.orders || []);
+      setOrders(response.data?.data || []);
     } catch (err: any) {
       setError(err.response?.data?.message || 'Failed to fetch orders');
     } finally {
@@ -102,7 +106,7 @@ const OrdersPage: React.FC = () => {
 
               <div className="order-footer">
                 <span className="order-total">
-                  Total: ${order.total.toFixed(2)}
+                  Total: ${order.pricing.total.toFixed(2)}
                 </span>
                 <Link to={`/order/${order._id}`} className="view-btn">
                   View Details

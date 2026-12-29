@@ -1,5 +1,5 @@
 const orderService = require('../services/orderService');
-const { asyncHandler } = require('../middleware/errorHandler');
+const { asyncHandler, NotFoundError } = require('../middleware/errorHandler');
 
 class OrderController {
   createOrder = asyncHandler(async (req, res) => {
@@ -15,6 +15,11 @@ class OrderController {
   getOrderById = asyncHandler(async (req, res) => {
     const { id } = req.params;
     const order = await orderService.getOrderById(id);
+    const isAdmin = req.user.role === 'admin';
+    const isOwner = order && order.userId.toString() === req.user.userId;
+    if (!isAdmin && !isOwner) {
+      throw new NotFoundError('Order not found');
+    }
 
     res.status(200).json({
       status: 'success',
