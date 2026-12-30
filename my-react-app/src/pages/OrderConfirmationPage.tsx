@@ -3,13 +3,22 @@ import { useParams, Link } from 'react-router-dom';
 import { orderService } from '../services/api';
 import '../styles/OrderConfirmationPage.css';
 
+interface ShippingAddress {
+  fullName?: string;
+  street: string;
+  city: string;
+  state: string;
+  zipCode: string;
+  country?: string;
+}
+
 interface Order {
   _id: string;
   orderNumber: string;
   status: string;
   items: Array<{ productName: string; quantity: number; price: number }>;
   pricing: { subtotal: number; tax: number; total: number };
-  shippingAddress: any;
+  shippingAddress: ShippingAddress;
   createdAt: string;
 }
 
@@ -20,111 +29,127 @@ const OrderConfirmationPage: React.FC = () => {
   const [error, setError] = useState('');
 
   useEffect(() => {
-    if (id) fetchOrder();
+    let active = true;
+
+    const fetchOrder = async () => {
+      if (!id) {
+        setError('We could not find that order.');
+        setLoading(false);
+        return;
+      }
+
+      try {
+        const response = await orderService.getById(id);
+        const orderData = response.data?.data;
+        if (active) {
+          if (orderData) setOrder(orderData);
+          else setError('We could not find that order.');
+        }
+      } catch (err: any) {
+        if (active) setError(err.response?.data?.message || 'We could not load this order right now.');
+      } finally {
+        if (active) setLoading(false);
+      }
+    };
+
+    fetchOrder();
+    return () => { active = false; };
   }, [id]);
 
-  const fetchOrder = async () => {
-    try {
-      const response = await orderService.getById(id!);
-      const orderData = response.data?.data;
-      if (orderData) {
-        setOrder(orderData);
-      } else {
-        setError('Order not found');
-      }
-    } catch (err: any) {
-      setError(err.response?.data?.message || 'Failed to fetch order');
-    } finally {
-      setLoading(false);
-    }
-  };
+  if (loading) {
+    return <div className="confirmation-feedback" role="status"><span className="confirmation-loader" />Gathering your order details…</div>;
+  }
 
-  if (loading) return <div className="loading">Loading...</div>;
-  if (error) return <div className="error">{error}</div>;
-  if (!order) return <div className="error">Order not found</div>;
+  if (error || !order) {
+    return (
+      <section className="confirmation-feedback confirmation-error" role="alert">
+        <span className="cart-kicker">ORDER UPDATE</span>
+        <h1>We couldn’t find that order.</h1>
+        <p>{error || 'Please check your orders for the latest details.'}</p>
+        <Link to="/orders" className="confirmation-primary-btn">View my orders <span aria-hidden="true">→</span></Link>
+      </section>
+    );
+  }
+
+  const orderDate = new Date(order.createdAt).toLocaleDateString(undefined, {
+    year: 'numeric', month: 'long', day: 'numeric',
+  });
+  const statusLabel = order.status.replace(/[_-]/g, ' ');
+  const address = order.shippingAddress;
 
   return (
     <div className="order-confirmation-page">
-      <div className="confirmation-container">
-        <div className="success-message">
-          <h1>✓ Order Placed Successfully!</h1>
-          <p>Thank you for your purchase</p>
+      <section className="confirmation-hero" aria-labelledby="confirmation-title" aria-live="polite">
+        <div className="confirmation-check" aria-hidden="true">
+          <svg viewBox="0 0 32 32"><path d="m8 16.5 5.2 5.2L24 10.8" /></svg>
         </div>
+        <span className="cart-kicker">THAT’S A WRAP</span>
+        <h1 id="confirmation-title">Your order is in good hands.</h1>
+        <p>Thank you for choosing ShopHub. We’ll take it from here.</p>
+        <div className="confirmation-order-number">ORDER <strong>#{order.orderNumber}</strong></div>
+      </section>
 
-        <div className="order-details">
-          <div className="detail-section">
-            <h2>Order Information</h2>
-            <p>
-              <strong>Order Number:</strong> {order.orderNumber}
-            </p>
-            <p>
-              <strong>Order Date:</strong>{' '}
-              {new Date(order.createdAt).toLocaleDateString()}
-            </p>
-            <p>
-              <strong>Status:</strong>{' '}
-              <span className="status">{order.status.toUpperCase()}</span>
-            </p>
+      <div className="confirmation-layout">
+        <section className="confirmation-card confirmation-items" aria-labelledby="items-title">
+          <div className="confirmation-card-heading">
+            <div><span className="confirmation-eyebrow">THE GOOD STUFF</span><h2 id="items-title">In your order</h2></div>
+            <span>{order.items.length} {order.items.length === 1 ? 'item' : 'items'}</span>
           </div>
+          <ul className="confirmed-items-list">
+            {order.items.map((item, idx) => (
+              <li key={`${item.productName}-${idx}`}>
+                <div className="confirmed-item-mark" aria-hidden="true">s<span>.</span></div>
+                <div className="confirmed-item-info">
+                  <h3>{item.productName}</h3>
+                  <p>Qty {item.quantity} <span>·</span> ${item.price.toFixed(2)} each</p>
+                </div>
+                <strong>${(item.quantity * item.price).toFixed(2)}</strong>
+              </li>
+            ))}
+          </ul>
+          <div className="confirmation-totals">
+            <div><span>Subtotal</span><span>${order.pricing.subtotal.toFixed(2)}</span></div>
+            <div><span>Tax</span><span>${order.pricing.tax.toFixed(2)}</span></div>
+            <div className="confirmation-grand-total"><span>Order total</span><strong>${order.pricing.total.toFixed(2)}</strong></div>
+          </div>
+        </section>
 
-          <div className="detail-section">
-            <h2>Items Ordered</h2>
-            <ul className="items-list">
-              {order.items.map((item, idx) => (
-                <li key={idx}>
-                  <span>{item.productName}</span>
-                  <span>
-                    {item.quantity}x ${item.price.toFixed(2)}
-                  </span>
-                  <span>${(item.quantity * item.price).toFixed(2)}</span>
-                </li>
-              ))}
-            </ul>
-          </div>
+        <aside className="confirmation-side-column">
+          <section className="confirmation-card order-meta-card" aria-labelledby="order-meta-title">
+            <span className="confirmation-eyebrow">THE DETAILS</span>
+            <h2 id="order-meta-title">Order information</h2>
+            <dl className="order-meta-list">
+              <div><dt>Order number</dt><dd>#{order.orderNumber}</dd></div>
+              <div><dt>Placed on</dt><dd>{orderDate}</dd></div>
+              <div><dt>Status</dt><dd><span className={`confirmation-status status-${order.status.toLowerCase().replace(/[^a-z0-9]+/g, '-')}`}>{statusLabel}</span></dd></div>
+            </dl>
+          </section>
 
-          <div className="detail-section">
-            <h2>Shipping Address</h2>
-            <p>{order.shippingAddress.street}</p>
-            <p>
-              {order.shippingAddress.city}, {order.shippingAddress.state}{' '}
-              {order.shippingAddress.zipCode}
-            </p>
-          </div>
+          <section className="confirmation-card shipping-card" aria-labelledby="shipping-title">
+            <span className="confirmation-eyebrow">ON ITS WAY TO</span>
+            <h2 id="shipping-title">Shipping address</h2>
+            <address>
+              {address.fullName && <strong>{address.fullName}</strong>}
+              <span>{address.street}</span>
+              <span>{address.city}, {address.state} {address.zipCode}</span>
+              {address.country && <span>{address.country}</span>}
+            </address>
+          </section>
+        </aside>
+      </div>
 
-          <div className="detail-section price-summary">
-            <h2>Order Total</h2>
-            <div className="summary-row">
-              <span>Subtotal:</span>
-              <span>${order.pricing.subtotal.toFixed(2)}</span>
-            </div>
-            <div className="summary-row">
-              <span>Tax:</span>
-              <span>${order.pricing.tax.toFixed(2)}</span>
-            </div>
-            <div className="summary-row total">
-              <span>Total:</span>
-              <span>${order.pricing.total.toFixed(2)}</span>
-            </div>
-          </div>
+      <section className="confirmation-next-steps" aria-labelledby="next-steps-title">
+        <div className="next-steps-intro">
+          <span className="confirmation-eyebrow">WHAT HAPPENS NEXT</span>
+          <h2 id="next-steps-title">We’ll keep you in the loop.</h2>
         </div>
+        <div className="next-step"><span>01</span><p>We’ll send an order update to your account email.</p></div>
+        <div className="next-step"><span>02</span><p>Follow the latest status any time from your orders.</p></div>
+      </section>
 
-        <div className="next-steps">
-          <h3>What's Next?</h3>
-          <ol>
-            <li>You will receive an email confirmation shortly</li>
-            <li>Track your order status in "My Orders"</li>
-            <li>Your order will be shipped within 2-3 business days</li>
-          </ol>
-        </div>
-
-        <div className="action-buttons">
-          <Link to="/orders" className="view-orders-btn">
-            View My Orders
-          </Link>
-          <Link to="/products" className="continue-shopping-btn">
-            Continue Shopping
-          </Link>
-        </div>
+      <div className="confirmation-actions">
+        <Link to={`/order/${order._id}`} className="confirmation-primary-btn">View order details <span aria-hidden="true">→</span></Link>
+        <Link to="/products" className="confirmation-secondary-btn"><span aria-hidden="true">←</span> Back to shopping</Link>
       </div>
     </div>
   );
