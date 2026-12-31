@@ -7,8 +7,9 @@ interface Product {
   name: string;
   description: string;
   price: number;
+  category?: string;
   images: Array<{ url: string }>;
-  rating: { average: number };
+  rating: { average: number; count?: number };
 }
 
 interface ProductCardProps {
@@ -16,22 +17,27 @@ interface ProductCardProps {
 }
 
 const ProductCard: React.FC<ProductCardProps> = ({ product }) => {
-  const imageUrl =
-    product.images && product.images.length > 0
-      ? product.images[0].url
-      : 'https://via.placeholder.com/200?text=No+Image';
+  const imageUrl = product.images?.[0]?.url;
 
   return (
     <Link to={`/product/${product._id}`} className="product-card">
-      <div className="product-image">
-        <img src={imageUrl} alt={product.name} />
+      <div className="product-card-image">
+        {imageUrl ? (
+          <img src={imageUrl} alt={product.name} loading="lazy" />
+        ) : (
+          <div className="product-card-placeholder" aria-hidden="true">s<span>.</span></div>
+        )}
+        <span className="product-card-quickview">View find <span aria-hidden="true">↗</span></span>
       </div>
-      <div className="product-info">
+      <div className="product-card-info">
+        {product.category && <span className="product-card-category">{product.category}</span>}
         <h3>{product.name}</h3>
-        <p className="description">{product.description.substring(0, 60)}...</p>
-        <div className="product-footer">
-          <span className="price">${product.price.toFixed(2)}</span>
-          <span className="rating">★ {product.rating.average}</span>
+        <p className="product-card-description">{product.description}</p>
+        <div className="product-card-footer">
+          <span className="product-card-price">${product.price.toFixed(2)}</span>
+          {product.rating?.count ? (
+            <span className="product-card-rating"><span aria-hidden="true">★</span> {product.rating.average.toFixed(1)} <span className="product-card-review-count">({product.rating.count})</span></span>
+          ) : null}
         </div>
       </div>
     </Link>

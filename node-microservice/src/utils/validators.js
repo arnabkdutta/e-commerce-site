@@ -30,6 +30,10 @@ const schemas = {
     password: joi.string().required(),
   }),
 
+  googleLogin: joi.object({
+    credential: joi.string().min(20).max(10000).required(),
+  }),
+
   createProduct: joi.object({
     name: joi.string().required().trim().min(3),
     description: joi.string().required().trim(),

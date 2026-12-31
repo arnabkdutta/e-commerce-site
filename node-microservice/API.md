@@ -102,6 +102,22 @@ Authenticate user and receive tokens.
 
 ---
 
+### Google Sign-In
+**POST** `/auth/google`
+
+Verify a Google Identity Services ID token and create or sign into a ShopHub account.
+
+**Request Body:**
+```json
+{
+  "credential": "<Google ID token>"
+}
+```
+
+The API must be configured with `GOOGLE_CLIENT_ID`. It verifies the token signature, issuer, audience, and expiry before using the verified account details.
+
+---
+
 ### Refresh Token
 **POST** `/auth/refresh-token`
 

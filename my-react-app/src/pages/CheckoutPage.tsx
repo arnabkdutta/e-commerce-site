@@ -294,9 +294,9 @@ const CheckoutPage: React.FC = () => {
 
             <h2>Payment Method</h2>
             <select name="paymentMethod" value={formData.paymentMethod} onChange={handleChange}>
-              <option value="credit_card">Credit Card</option>
+              {/* <option value="credit_card">Credit Card</option>
               <option value="debit_card">Debit Card</option>
-              {paypalAvailable && <option value="paypal">PayPal</option>}
+              {paypalAvailable && <option value="paypal">PayPal</option>} */}
               {googlePayAvailable && <option value="google_pay">Google Pay</option>}
             </select>
 

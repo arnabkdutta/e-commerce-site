@@ -47,6 +47,8 @@ export const authService = {
   register: (data: any) => api.post('/auth/register', data),
   login: (email: string, password: string) =>
     api.post('/auth/login', { email, password }),
+  googleLogin: (credential: string) =>
+    api.post('/auth/google', { credential }),
   refreshToken: () =>
     api.post('/auth/refresh-token', {
       refreshToken: localStorage.getItem('refreshToken'),

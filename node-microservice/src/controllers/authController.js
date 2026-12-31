@@ -26,6 +26,16 @@ class AuthController {
     });
   });
 
+  googleLogin = asyncHandler(async (req, res) => {
+    const result = await authService.googleLogin(req.body.credential);
+
+    res.status(200).json({
+      status: 'success',
+      message: 'Google sign-in successful',
+      data: result,
+    });
+  });
+
   refreshToken = asyncHandler(async (req, res) => {
     const { refreshToken } = req.body;
 

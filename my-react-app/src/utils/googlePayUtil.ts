@@ -1,6 +1,15 @@
 declare global {
   interface Window {
     google?: {
+      accounts?: {
+        id?: {
+          initialize: (options: {
+            client_id: string;
+            callback: (response: GoogleCredentialResponse) => void | Promise<void>;
+          }) => void;
+          renderButton: (element: HTMLElement, options: Record<string, string | number>) => void;
+        };
+      };
       payments?: {
         api?: {
           PaymentsClient: new (options: any) => any;

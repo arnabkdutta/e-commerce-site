@@ -14,6 +14,7 @@ interface AuthContextType {
   isAuthenticated: boolean;
   loading: boolean;
   login: (email: string, password: string) => Promise<void>;
+  googleLogin: (credential: string) => Promise<void>;
   register: (data: any) => Promise<void>;
   logout: () => void;
   checkAuth: () => Promise<void>;
@@ -61,6 +62,19 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({
     }
   };
 
+  const googleLogin = React.useCallback(async (credential: string) => {
+    const response = await authService.googleLogin(credential);
+    const authData = response.data?.data;
+    if (authData) {
+      const { user: userData, accessToken, refreshToken } = authData;
+      if (accessToken && refreshToken && userData) {
+        localStorage.setItem('accessToken', accessToken);
+        localStorage.setItem('refreshToken', refreshToken);
+        setUser(userData);
+      }
+    }
+  }, []);
+
   const register = async (data: any) => {
     const response = await authService.register(data);
     const authData = response.data?.data;
@@ -87,6 +101,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({
         isAuthenticated: !!user,
         loading,
         login,
+        googleLogin,
         register,
         logout,
         checkAuth,

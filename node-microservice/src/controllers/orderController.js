@@ -16,7 +16,8 @@ class OrderController {
     const { id } = req.params;
     const order = await orderService.getOrderById(id);
     const isAdmin = req.user.role === 'admin';
-    const isOwner = order && order.userId.toString() === req.user.userId;
+    const orderUserId = order?.userId?._id || order?.userId;
+    const isOwner = orderUserId && orderUserId.toString() === req.user.userId.toString();
     if (!isAdmin && !isOwner) {
       throw new NotFoundError('Order not found');
     }

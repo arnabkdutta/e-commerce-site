@@ -8,6 +8,7 @@ const envSchema = joi.object({
   JWT_EXPIRY: joi.string().default('15m'),
   JWT_REFRESH_SECRET: joi.string().required(),
   JWT_REFRESH_EXPIRY: joi.string().default('7d'),
+  GOOGLE_CLIENT_ID: joi.string().allow('').default(''),
 }).unknown();
 
 const { error, value: envVars } = envSchema.validate(process.env);
@@ -27,5 +28,8 @@ module.exports = {
     expiry: envVars.JWT_EXPIRY,
     refreshSecret: envVars.JWT_REFRESH_SECRET,
     refreshExpiry: envVars.JWT_REFRESH_EXPIRY,
+  },
+  google: {
+    clientId: envVars.GOOGLE_CLIENT_ID,
   },
 };
