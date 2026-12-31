@@ -22,13 +22,15 @@ interface AppliedFilters {
 }
 
 const categories = ['Electronics', 'Clothing', 'Books', 'Home & Garden', 'Sports'];
+const PRICE_MIN = 0;
+const PRICE_MAX = 1000;
+const PRICE_STEP = 10;
 
 const ProductsPage: React.FC = () => {
   const [products, setProducts] = useState<Product[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
-  const [filterError, setFilterError] = useState('');
-  const [filterDraft, setFilterDraft] = useState({ minPrice: '', maxPrice: '' });
+  const [priceDraft, setPriceDraft] = useState({ min: PRICE_MIN, max: PRICE_MAX });
   const [searchDraft, setSearchDraft] = useState('');
   const [filters, setFilters] = useState<AppliedFilters>({ category: '', search: '' });
   const [page, setPage] = useState(1);
@@ -65,15 +67,20 @@ const ProductsPage: React.FC = () => {
 
   const applyPriceFilters = (event: React.FormEvent) => {
     event.preventDefault();
-    const minValue = filterDraft.minPrice.trim() ? Number(filterDraft.minPrice) : undefined;
-    const maxValue = filterDraft.maxPrice.trim() ? Number(filterDraft.maxPrice) : undefined;
-    if (minValue !== undefined && maxValue !== undefined && minValue > maxValue) {
-      setFilterError('The starting price needs to be lower than the maximum.');
-      return;
-    }
-    setFilterError('');
+    const minValue = priceDraft.min > PRICE_MIN ? priceDraft.min : undefined;
+    const maxValue = priceDraft.max < PRICE_MAX ? priceDraft.max : undefined;
     setFilters((current) => ({ ...current, minPrice: minValue, maxPrice: maxValue }));
     setPage(1);
+  };
+
+  const handleMinPriceChange = (event: React.ChangeEvent<HTMLInputElement>) => {
+    const nextMin = Math.min(Number(event.target.value), priceDraft.max - PRICE_STEP);
+    setPriceDraft((current) => ({ ...current, min: nextMin }));
+  };
+
+  const handleMaxPriceChange = (event: React.ChangeEvent<HTMLInputElement>) => {
+    const nextMax = Math.max(Number(event.target.value), priceDraft.min + PRICE_STEP);
+    setPriceDraft((current) => ({ ...current, max: nextMax }));
   };
 
   const applySearch = (event: React.FormEvent) => {
@@ -83,11 +90,15 @@ const ProductsPage: React.FC = () => {
   };
 
   const resetFilters = () => {
-    setFilterDraft({ minPrice: '', maxPrice: '' });
+    setPriceDraft({ min: PRICE_MIN, max: PRICE_MAX });
     setSearchDraft('');
     setFilters({ category: '', search: '' });
     setPage(1);
   };
+
+  const minPercent = ((priceDraft.min - PRICE_MIN) / (PRICE_MAX - PRICE_MIN)) * 100;
+  const maxPercent = ((priceDraft.max - PRICE_MIN) / (PRICE_MAX - PRICE_MIN)) * 100;
+  const maxLabel = priceDraft.max >= PRICE_MAX ? `$${PRICE_MAX.toLocaleString()}+` : `$${priceDraft.max.toLocaleString()}`;
 
   const activeFilterCount = Number(Boolean(filters.category)) + Number(filters.minPrice !== undefined || filters.maxPrice !== undefined) + Number(Boolean(filters.search));
 
@@ -123,15 +134,50 @@ const ProductsPage: React.FC = () => {
 
           <form className="filter-group price-filter" onSubmit={applyPriceFilters}>
             <h3>Price range</h3>
-            <div className="price-inputs">
-              <label>From
-                <span className="price-input-wrap"><span>$</span><input type="number" min="0" step="1" inputMode="decimal" aria-label="Minimum price" placeholder="0" value={filterDraft.minPrice} onChange={(event) => setFilterDraft({ ...filterDraft, minPrice: event.target.value })} /></span>
-              </label>
-              <label>To
-                <span className="price-input-wrap"><span>$</span><input type="number" min="0" step="1" inputMode="decimal" aria-label="Maximum price" placeholder="Any" value={filterDraft.maxPrice} onChange={(event) => setFilterDraft({ ...filterDraft, maxPrice: event.target.value })} /></span>
-              </label>
+            <div className="price-range-control">
+              <div className="price-range-values" aria-live="polite">
+                <span>${priceDraft.min.toLocaleString()}</span>
+                <span className="price-range-sep" aria-hidden="true">—</span>
+                <span>{maxLabel}</span>
+              </div>
+              <div
+                className="price-slider"
+                style={
+                  {
+                    '--range-min': `${minPercent}%`,
+                    '--range-max': `${maxPercent}%`,
+                  } as React.CSSProperties
+                }
+              >
+                <div className="price-slider-track" aria-hidden="true">
+                  <div className="price-slider-fill" />
+                </div>
+                <input
+                  type="range"
+                  className={`price-slider-thumb price-slider-thumb-min${priceDraft.min >= PRICE_MAX - PRICE_STEP * 2 ? ' is-top' : ''}`}
+                  min={PRICE_MIN}
+                  max={PRICE_MAX}
+                  step={PRICE_STEP}
+                  value={priceDraft.min}
+                  aria-label="Minimum price"
+                  onChange={handleMinPriceChange}
+                />
+                <input
+                  type="range"
+                  className="price-slider-thumb price-slider-thumb-max"
+                  min={PRICE_MIN}
+                  max={PRICE_MAX}
+                  step={PRICE_STEP}
+                  value={priceDraft.max}
+                  aria-label="Maximum price"
+                  onChange={handleMaxPriceChange}
+                />
+              </div>
+              <div className="price-range-bounds" aria-hidden="true">
+                <span>${PRICE_MIN}</span>
+                <span>${PRICE_MAX.toLocaleString()}+</span>
+              </div>
             </div>
-            {filterError && <p className="filter-error" role="alert">{filterError}</p>}
             <button type="submit" className="apply-filter-btn">Apply price</button>
           </form>
 
