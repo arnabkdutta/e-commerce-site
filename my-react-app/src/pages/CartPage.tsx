@@ -6,7 +6,8 @@ import '../styles/CartPage.css';
 const CartPage: React.FC = () => {
   const { items, itemCount, removeFromCart, updateQuantity, clearCart, total } = useCart();
   const tax = total * 0.1;
-  const orderTotal = total + tax;
+  const shipping = total > 100 ? 0 : 10;
+  const orderTotal = total + tax + shipping;
 
   if (items.length === 0) {
     return (
@@ -102,10 +103,15 @@ const CartPage: React.FC = () => {
             <span>{itemCount} {itemCount === 1 ? 'item' : 'items'}</span>
           </div>
           <div className="summary-row"><span>Subtotal</span><span>${total.toFixed(2)}</span></div>
-          <div className="summary-row"><span>Shipping</span><span className="summary-free">On us</span></div>
+          <div className="summary-row">
+            <span>Shipping</span>
+            <span className={shipping === 0 ? 'summary-free' : undefined}>
+              {shipping === 0 ? 'Free' : `$${shipping.toFixed(2)}`}
+            </span>
+          </div>
           <div className="summary-row"><span>Estimated tax</span><span>${tax.toFixed(2)}</span></div>
           <div className="summary-row summary-total"><span>Total</span><span>${orderTotal.toFixed(2)}</span></div>
-          <p className="tax-note">Taxes calculated at 10%. Shipping is on us.</p>
+          <p className="tax-note">Taxes calculated at 10%. Free shipping on orders over $100.</p>
 
           <Link to="/checkout" className="cart-primary-btn cart-checkout-btn">Continue to checkout <span aria-hidden="true">→</span></Link>
           <div className="cart-secure-note">

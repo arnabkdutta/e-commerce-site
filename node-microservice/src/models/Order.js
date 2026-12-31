@@ -99,6 +99,10 @@ const orderSchema = new mongoose.Schema(
       last4: String,
     },
     paymentError: String,
+    inventoryDeducted: {
+      type: Boolean,
+      default: false,
+    },
     notes: String,
     cancelledAt: Date,
     confirmedAt: Date,

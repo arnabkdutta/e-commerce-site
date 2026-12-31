@@ -1,5 +1,5 @@
 import React, { useState, useRef, useEffect } from 'react';
-import { useParams, useNavigate } from 'react-router-dom';
+import { useParams, useNavigate, useLocation } from 'react-router-dom';
 import { orderService } from '../services/api';
 import { createGooglePayButton, isGooglePayAvailable } from '../utils/googlePayUtil';
 import { createPayPalButton, isPayPalAvailable, renderPayPalButton } from '../utils/paypalUtil';
@@ -22,10 +22,12 @@ interface Order {
 const PaymentFailedPage: React.FC = () => {
   const { orderId } = useParams();
   const navigate = useNavigate();
+  const location = useLocation();
+  const initialError = (location.state as { error?: string } | null)?.error || '';
   const [order, setOrder] = useState<Order | null>(null);
   const [loading, setLoading] = useState(true);
   const [retrying, setRetrying] = useState(false);
-  const [error, setError] = useState('');
+  const [error, setError] = useState(initialError);
   const [paymentMethod, setPaymentMethod] = useState('credit_card');
   const [googlePayToken, setGooglePayToken] = useState<string | null>(null);
   const [paypalToken, setPaypalToken] = useState<string | null>(null);
@@ -41,16 +43,16 @@ const PaymentFailedPage: React.FC = () => {
   }, [orderId]);
 
   useEffect(() => {
-    if (paymentMethod === 'google_pay' && googlePayAvailable && googlePayButtonRef.current) {
+    if (paymentMethod === 'google_pay' && googlePayAvailable && order && googlePayButtonRef.current) {
       initializeGooglePayButton();
     }
-  }, [paymentMethod, googlePayAvailable]);
+  }, [paymentMethod, googlePayAvailable, order]);
 
   useEffect(() => {
-    if (paymentMethod === 'paypal' && paypalAvailable && paypalButtonRef.current) {
+    if (paymentMethod === 'paypal' && paypalAvailable && order && paypalButtonRef.current) {
       initializePayPalButton();
     }
-  }, [paymentMethod, paypalAvailable]);
+  }, [paymentMethod, paypalAvailable, order]);
 
   const fetchOrderDetails = async () => {
     if (!orderId) {
@@ -82,12 +84,13 @@ const PaymentFailedPage: React.FC = () => {
   const initializeGooglePayButton = async () => {
     if (!googlePayButtonRef.current || !order) return;
 
-    const finalAmount = (order.pricing.total * 1.1).toFixed(2);
+    const finalAmount = order.pricing.total.toFixed(2);
     try {
       const button = await createGooglePayButton(
         finalAmount,
         (token) => {
           setGooglePayToken(token);
+          setError('');
         },
         (errorMsg) => {
           setError(errorMsg);
@@ -106,12 +109,13 @@ const PaymentFailedPage: React.FC = () => {
   const initializePayPalButton = () => {
     if (!paypalButtonRef.current || !order) return;
 
-    const finalAmount = (order.pricing.total * 1.1).toFixed(2);
+    const finalAmount = order.pricing.total.toFixed(2);
     try {
       const button = createPayPalButton(
         finalAmount,
-        (token, details) => {
+        (token) => {
           setPaypalToken(token);
+          setError('');
         },
         (errorMsg) => {
           setError(errorMsg);
@@ -128,6 +132,13 @@ const PaymentFailedPage: React.FC = () => {
     } catch (err) {
       setError('Failed to initialize PayPal');
     }
+  };
+
+  const handlePaymentMethodChange = (e: React.ChangeEvent<HTMLSelectElement>) => {
+    setPaymentMethod(e.target.value);
+    setGooglePayToken(null);
+    setPaypalToken(null);
+    setError('');
   };
 
   const handleRetryPayment = async (e: React.FormEvent) => {
@@ -147,7 +158,12 @@ const PaymentFailedPage: React.FC = () => {
     setError('');
 
     try {
-      const paymentToken = paymentMethod === 'paypal' ? paypalToken : googlePayToken;
+      const paymentToken =
+        paymentMethod === 'paypal'
+          ? paypalToken || undefined
+          : paymentMethod === 'google_pay'
+            ? googlePayToken || undefined
+            : undefined;
       const response = await orderService.retryPayment(orderId!, {
         paymentMethod,
         paymentToken,
@@ -159,7 +175,11 @@ const PaymentFailedPage: React.FC = () => {
         setError('Payment retry failed. Please try again.');
       }
     } catch (err: any) {
-      setError(err.response?.data?.message || 'Failed to process payment retry');
+      setError(
+        err.response?.data?.errors?.payment ||
+          err.response?.data?.message ||
+          'Failed to process payment retry'
+      );
     } finally {
       setRetrying(false);
     }
@@ -180,7 +200,16 @@ const PaymentFailedPage: React.FC = () => {
         <h1>Payment Failed</h1>
         <p className="message">Unfortunately, your payment could not be processed. Please try again.</p>
 
-        {order && (
+        {order && order.paymentStatus === 'completed' && (
+          <div className="retry-section">
+            <p>This order has already been paid.</p>
+            <button onClick={() => navigate(`/payment-success/${orderId}`)} className="retry-btn">
+              View Payment Confirmation
+            </button>
+          </div>
+        )}
+
+        {order && order.paymentStatus !== 'completed' && (
           <div className="retry-section">
             <div className="order-info">
               <h3>Order Details</h3>
@@ -188,33 +217,40 @@ const PaymentFailedPage: React.FC = () => {
               <p>Amount: <strong>${order.pricing.total.toFixed(2)}</strong></p>
             </div>
 
-            <form onSubmit={handleRetryPayment}>
-              <h3>Retry Payment</h3>
-              <select value={paymentMethod} onChange={(e) => setPaymentMethod(e.target.value)}>
-                <option value="credit_card">Credit Card</option>
-                <option value="debit_card">Debit Card</option>
-                {paypalAvailable && <option value="paypal">PayPal</option>}
-                {googlePayAvailable && <option value="google_pay">Google Pay</option>}
-              </select>
+            {order.status === 'cancelled' ? (
+              <p className="error">This order has been cancelled and cannot be retried.</p>
+            ) : (
+              <form onSubmit={handleRetryPayment}>
+                <h3>Retry Payment</h3>
+                <select value={paymentMethod} onChange={handlePaymentMethodChange}>
+                  <option value="credit_card">Credit Card</option>
+                  <option value="debit_card">Debit Card</option>
+                  <option value="bank_transfer">Bank Transfer</option>
+                  {paypalAvailable && <option value="paypal">PayPal</option>}
+                  {googlePayAvailable && <option value="google_pay">Google Pay</option>}
+                </select>
 
-              {paymentMethod === 'google_pay' && (
-                <div className="google-pay-container">
-                  <div ref={googlePayButtonRef} className="google-pay-button"></div>
-                </div>
-              )}
+                {paymentMethod === 'google_pay' && (
+                  <div className="google-pay-container">
+                    <div ref={googlePayButtonRef} className="google-pay-button"></div>
+                    {googlePayToken && <p className="token-ready">Google Pay authorized — click Retry Payment to finish.</p>}
+                  </div>
+                )}
 
-              {paymentMethod === 'paypal' && (
-                <div className="paypal-container">
-                  <div ref={paypalButtonRef} id="paypal-failed-button-container" className="paypal-button"></div>
-                </div>
-              )}
+                {paymentMethod === 'paypal' && (
+                  <div className="paypal-container">
+                    <div ref={paypalButtonRef} id="paypal-failed-button-container" className="paypal-button"></div>
+                    {paypalToken && <p className="token-ready">PayPal authorized — click Retry Payment to finish.</p>}
+                  </div>
+                )}
 
-              {error && <p className="error">{error}</p>}
+                {error && <p className="error">{error}</p>}
 
-              <button type="submit" disabled={retrying} className="retry-btn">
-                {retrying ? 'Processing...' : 'Retry Payment'}
-              </button>
-            </form>
+                <button type="submit" disabled={retrying} className="retry-btn">
+                  {retrying ? 'Processing...' : 'Retry Payment'}
+                </button>
+              </form>
+            )}
 
             <div className="actions">
               <button onClick={() => navigate('/checkout')} className="back-btn">

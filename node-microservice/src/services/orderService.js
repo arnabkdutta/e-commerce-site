@@ -1,5 +1,6 @@
 const Order = require('../models/Order');
 const Product = require('../models/Product');
+const inventoryService = require('./inventoryService');
 const { NotFoundError, ValidationError } = require('../middleware/errorHandler');
 
 class OrderService {
@@ -90,30 +91,21 @@ class OrderService {
   }
 
   async updateOrderStatus(id, status) {
+    if (!['pending', 'confirmed', 'processing', 'shipped', 'delivered', 'cancelled'].includes(status)) {
+      throw new ValidationError('Invalid status', { status: 'Status not allowed' });
+    }
+
+    if (status === 'cancelled') {
+      return this.cancelOrder(id);
+    }
+
     const order = await Order.findById(id);
     if (!order) {
       throw new NotFoundError('Order not found');
     }
 
-    if (!['pending', 'confirmed', 'processing', 'shipped', 'delivered', 'cancelled'].includes(status)) {
-      throw new ValidationError('Invalid status', { status: 'Status not allowed' });
-    }
-
     if (status === 'delivered') {
       order.deliveredAt = new Date();
-    }
-
-    if (status === 'cancelled' && !order.canBeCancelled()) {
-      throw new ValidationError('Cannot cancel order', { status: 'Order cannot be cancelled in current status' });
-    }
-
-    if (status === 'cancelled') {
-      order.cancelledAt = new Date();
-      for (const item of order.items) {
-        await Product.findByIdAndUpdate(item.productId, {
-          $inc: { 'inventory.quantity': item.quantity },
-        });
-      }
     }
 
     order.status = status;
@@ -122,26 +114,43 @@ class OrderService {
   }
 
   async cancelOrder(id) {
-    const order = await Order.findById(id);
-    if (!order) {
+    const existingOrder = await Order.findById(id);
+    if (!existingOrder) {
       throw new NotFoundError('Order not found');
     }
 
-    if (!order.canBeCancelled()) {
+    if (!existingOrder.canBeCancelled()) {
       throw new ValidationError('Cannot cancel order', { status: 'Order cannot be cancelled in current status' });
     }
 
-    order.status = 'cancelled';
-    order.cancelledAt = new Date();
+    const cancelledAt = new Date();
 
-    for (const item of order.items) {
-      await Product.findByIdAndUpdate(item.productId, {
-        $inc: { 'inventory.quantity': item.quantity },
-      });
+    // Atomically claim the cancellation so concurrent requests cannot restore inventory twice
+    const previousOrder = await Order.findOneAndUpdate(
+      { _id: id, status: { $in: ['pending', 'confirmed'] } },
+      {
+        $set: {
+          status: 'cancelled',
+          cancelledAt,
+          inventoryDeducted: false,
+        },
+      },
+      { new: false }
+    );
+
+    if (!previousOrder) {
+      throw new ValidationError('Cannot cancel order', { status: 'Order cannot be cancelled in current status' });
     }
 
-    await order.save();
-    return order;
+    // Only restore inventory if it was actually deducted (paid/confirmed orders)
+    if (previousOrder.inventoryDeducted === true || previousOrder.paymentStatus === 'completed') {
+      await inventoryService.restoreInventory(previousOrder.items);
+    }
+
+    previousOrder.status = 'cancelled';
+    previousOrder.cancelledAt = cancelledAt;
+    previousOrder.inventoryDeducted = false;
+    return previousOrder;
   }
 
   async getOrderStats(startDate, endDate) {

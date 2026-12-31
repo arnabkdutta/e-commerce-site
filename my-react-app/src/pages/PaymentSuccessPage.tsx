@@ -148,7 +148,7 @@ const PaymentSuccessPage: React.FC = () => {
               <button onClick={() => navigate('/products')} className="continue-btn">
                 Continue Shopping
               </button>
-              <button onClick={() => navigate(`/my-orders`)} className="orders-btn">
+              <button onClick={() => navigate('/orders')} className="orders-btn">
                 View My Orders
               </button>
             </div>

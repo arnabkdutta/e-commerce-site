@@ -1,54 +1,109 @@
 const Order = require('../models/Order');
+const inventoryService = require('./inventoryService');
 const { ValidationError, NotFoundError } = require('../middleware/errorHandler');
 
+const SUPPORTED_PAYMENT_METHODS = [
+  'credit_card',
+  'debit_card',
+  'paypal',
+  'google_pay',
+  'bank_transfer',
+];
+
 class PaymentService {
-  // Simulate payment processing with different methods
+  assertPaymentMethodSupported(method, token) {
+    if (!SUPPORTED_PAYMENT_METHODS.includes(method)) {
+      throw new ValidationError('Unsupported payment method', { method });
+    }
+
+    if (method === 'google_pay' && !token) {
+      throw new ValidationError('Google Pay payment token is required');
+    }
+  }
+
+  // Simulate payment processing with atomic inventory deduction and rollback
   async processPayment(orderId, paymentMethod, paymentToken) {
     const order = await Order.findById(orderId);
     if (!order) {
       throw new NotFoundError('Order not found');
     }
 
+    if (order.status === 'cancelled') {
+      throw new ValidationError('Cannot process payment for a cancelled order', {
+        status: order.status,
+      });
+    }
+
     if (order.paymentStatus === 'completed') {
       throw new ValidationError('Payment already processed for this order');
     }
 
+    // Validate method and token before touching inventory
+    this.assertPaymentMethodSupported(paymentMethod, paymentToken);
+
+    // Atomically deduct inventory with conditional stock check and rollback on shortage
+    const deductedItems = await inventoryService.deductInventory(order.items);
+
+    let paymentResult;
     try {
-      // Simulate payment processing based on method
-      const paymentResult = await this.validatePayment(paymentMethod, paymentToken, order.pricing.total);
-
-      if (!paymentResult.success) {
-        order.paymentStatus = 'failed';
-        order.paymentError = paymentResult.error;
-        await order.save();
-        throw new ValidationError('Payment failed', { payment: paymentResult.error });
-      }
-
-      // Update order with payment details
-      order.paymentStatus = 'completed';
-      order.paymentDetails = {
-        method: paymentMethod,
-        transactionId: paymentResult.transactionId,
-        processedAt: new Date(),
-        ...(paymentToken && { last4: this.extractLast4(paymentToken) }),
-      };
-      order.status = 'confirmed';
-      order.confirmedAt = new Date();
-
-      await order.save();
-      return order;
+      paymentResult = await this.validatePayment(paymentMethod, paymentToken, order.pricing.total);
     } catch (error) {
-      order.paymentStatus = 'failed';
-      order.paymentError = error.message;
-      await order.save();
+      await inventoryService.restoreInventory(deductedItems);
+      await Order.findOneAndUpdate(
+        { _id: orderId, paymentStatus: { $in: ['pending', 'failed'] }, status: 'pending' },
+        { $set: { paymentStatus: 'failed', paymentError: error.message } }
+      );
       throw error;
     }
+
+    if (!paymentResult.success) {
+      await inventoryService.restoreInventory(deductedItems);
+      await Order.findOneAndUpdate(
+        { _id: orderId, paymentStatus: { $in: ['pending', 'failed'] }, status: 'pending' },
+        { $set: { paymentStatus: 'failed', paymentError: paymentResult.error } }
+      );
+      throw new ValidationError('Payment failed', { payment: paymentResult.error });
+    }
+
+    // Atomically finalize order only if still payable and not cancelled concurrently
+    const updatedOrder = await Order.findOneAndUpdate(
+      {
+        _id: orderId,
+        paymentStatus: { $in: ['pending', 'failed'] },
+        status: { $ne: 'cancelled' },
+      },
+      {
+        $set: {
+          paymentMethod,
+          paymentStatus: 'completed',
+          paymentDetails: {
+            method: paymentMethod,
+            transactionId: paymentResult.transactionId,
+            processedAt: new Date(),
+            ...(paymentToken && { last4: this.extractLast4(paymentToken) }),
+          },
+          status: 'confirmed',
+          confirmedAt: new Date(),
+          inventoryDeducted: true,
+        },
+        $unset: {
+          paymentError: 1,
+        },
+      },
+      { new: true }
+    );
+
+    if (!updatedOrder) {
+      // Another request already completed or cancelled this order concurrently
+      await inventoryService.restoreInventory(deductedItems);
+      throw new ValidationError('Order is no longer eligible for payment');
+    }
+
+    return updatedOrder;
   }
 
   async validatePayment(method, token, amount) {
-    if (method === 'google_pay' && !token) {
-      throw new ValidationError('Google Pay payment token is required');
-    }
+    this.assertPaymentMethodSupported(method, token);
 
     // Simulate different payment gateway responses
     const simulatedMethods = {
@@ -56,14 +111,10 @@ class PaymentService {
       debit_card: () => this.simulateDebitCardPayment(token, amount),
       paypal: () => this.simulatePayPalPayment(token, amount),
       google_pay: () => this.simulateGooglePayPayment(token, amount),
+      bank_transfer: () => this.simulateBankTransferPayment(token, amount),
     };
 
-    const paymentValidator = simulatedMethods[method];
-    if (!paymentValidator) {
-      throw new ValidationError('Unsupported payment method', { method });
-    }
-
-    return paymentValidator();
+    return simulatedMethods[method]();
   }
 
   simulateCreditCardPayment(token, amount) {
@@ -119,6 +170,19 @@ class PaymentService {
     };
   }
 
+  simulateBankTransferPayment(token, amount) {
+    if (Math.random() > 0.02) {
+      return {
+        success: true,
+        transactionId: `BT-${Date.now()}-${Math.random().toString(36).substr(2, 9)}`,
+      };
+    }
+    return {
+      success: false,
+      error: 'Bank transfer authorization failed',
+    };
+  }
+
   extractLast4(token) {
     if (!token) return 'unknown';
     return token.slice(-4);
@@ -141,6 +205,12 @@ class PaymentService {
     const order = await Order.findById(orderId);
     if (!order) {
       throw new NotFoundError('Order not found');
+    }
+
+    if (order.status === 'cancelled') {
+      throw new ValidationError('Cannot retry payment for a cancelled order', {
+        status: order.status,
+      });
     }
 
     if (!['pending', 'failed'].includes(order.paymentStatus)) {

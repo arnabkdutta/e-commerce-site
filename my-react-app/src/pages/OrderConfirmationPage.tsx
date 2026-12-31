@@ -17,7 +17,7 @@ interface Order {
   orderNumber: string;
   status: string;
   items: Array<{ productName: string; quantity: number; price: number }>;
-  pricing: { subtotal: number; tax: number; total: number };
+  pricing: { subtotal: number; tax: number; shipping?: number; discount?: number; total: number };
   shippingAddress: ShippingAddress;
   createdAt: string;
 }
@@ -110,6 +110,13 @@ const OrderConfirmationPage: React.FC = () => {
           <div className="confirmation-totals">
             <div><span>Subtotal</span><span>${order.pricing.subtotal.toFixed(2)}</span></div>
             <div><span>Tax</span><span>${order.pricing.tax.toFixed(2)}</span></div>
+            <div>
+              <span>Shipping</span>
+              <span>{order.pricing.shipping ? `$${order.pricing.shipping.toFixed(2)}` : 'Free'}</span>
+            </div>
+            {order.pricing.discount ? (
+              <div><span>Discount</span><span>−${order.pricing.discount.toFixed(2)}</span></div>
+            ) : null}
             <div className="confirmation-grand-total"><span>Order total</span><strong>${order.pricing.total.toFixed(2)}</strong></div>
           </div>
         </section>

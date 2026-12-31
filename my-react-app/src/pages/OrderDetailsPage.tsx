@@ -47,6 +47,9 @@ const OrderDetailsPage: React.FC = () => {
   const [order, setOrder] = useState<OrderDetails | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
+  const [cancelling, setCancelling] = useState(false);
+  const [actionError, setActionError] = useState('');
+  const [actionSuccess, setActionSuccess] = useState('');
 
   useEffect(() => {
     let active = true;
@@ -74,6 +77,37 @@ const OrderDetailsPage: React.FC = () => {
     };
   }, [id]);
 
+  const handleCancelOrder = async () => {
+    if (!order || cancelling) return;
+    if (!window.confirm(`Cancel order #${order.orderNumber}?`)) return;
+
+    setCancelling(true);
+    setActionError('');
+    setActionSuccess('');
+
+    try {
+      const response = await orderService.cancel(order._id);
+      const updatedOrder = response.data?.data;
+      setOrder((current) =>
+        current
+          ? {
+              ...current,
+              status: updatedOrder?.status || 'cancelled',
+            }
+          : current
+      );
+      setActionSuccess(
+        order.paymentStatus === 'completed'
+          ? 'Order cancelled and product quantities have been restored.'
+          : 'Order cancelled successfully.'
+      );
+    } catch (err: any) {
+      setActionError(err.response?.data?.message || 'Could not cancel this order. Please try again.');
+    } finally {
+      setCancelling(false);
+    }
+  };
+
   if (loading) {
     return <div className="order-details-state">Loading order details…</div>;
   }
@@ -89,6 +123,7 @@ const OrderDetailsPage: React.FC = () => {
   }
 
   const address = order.shippingAddress || {};
+  const canCancel = ['pending', 'confirmed'].includes(order.status.toLowerCase());
 
   return (
     <main className="order-details-page">
@@ -111,6 +146,13 @@ const OrderDetailsPage: React.FC = () => {
           </span>
         </div>
       </header>
+
+      {actionSuccess && (
+        <p className="order-details-feedback success" role="status">{actionSuccess}</p>
+      )}
+      {actionError && (
+        <p className="order-details-feedback error" role="alert">{actionError}</p>
+      )}
 
       <div className="order-details-layout">
         <section className="order-details-card order-details-items">
@@ -158,6 +200,19 @@ const OrderDetailsPage: React.FC = () => {
             )}
             <div className="order-details-grand-total"><strong>Total</strong><strong>{money(order.pricing.total)}</strong></div>
           </section>
+
+          {canCancel && (
+            <section className="order-details-card order-details-actions">
+              <button
+                type="button"
+                className="order-cancel-btn"
+                disabled={cancelling}
+                onClick={handleCancelOrder}
+              >
+                {cancelling ? 'Cancelling order…' : 'Cancel order'}
+              </button>
+            </section>
+          )}
         </aside>
       </div>
     </main>

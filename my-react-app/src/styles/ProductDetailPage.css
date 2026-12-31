@@ -85,7 +85,7 @@
   transition: background .18s ease, transform .18s ease;
 }
 .detail-primary-btn:hover:not(:disabled) { transform: translateY(-1px); background: #295448; }
-.detail-primary-btn:disabled { border-color: #c8c9c0; background: #c8c9c0; color: #f7f6f1; cursor: not-allowed; }
+.detail-primary-btn:disabled { border-color: #c8c9c0; background: #ef4444; color: #f7f6f1; cursor: not-allowed; }
 .detail-add-btn { width: 100%; }
 .detail-add-btn span { font-size: 16px; font-weight: 400; }
 .detail-assurance { display: flex; flex-wrap: wrap; gap: 17px; margin-top: 15px; padding-top: 13px; border-top: 1px solid #ece9e2; color: #778075; font-size: 8px; }

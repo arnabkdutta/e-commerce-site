@@ -56,6 +56,14 @@ class OrderController {
 
   cancelOrder = asyncHandler(async (req, res) => {
     const { id } = req.params;
+    const existingOrder = await orderService.getOrderById(id);
+    const isAdmin = req.user.role === 'admin';
+    const orderUserId = existingOrder?.userId?._id || existingOrder?.userId;
+    const isOwner = orderUserId && orderUserId.toString() === req.user.userId.toString();
+    if (!isAdmin && !isOwner) {
+      throw new NotFoundError('Order not found');
+    }
+
     const order = await orderService.cancelOrder(id);
 
     res.status(200).json({
